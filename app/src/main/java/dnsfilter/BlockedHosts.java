@@ -221,22 +221,6 @@ public class BlockedHosts implements Set {
 	}
 
 
-	public boolean update(Object host) throws IOException {
-		try {
-			lock(1);
-
-			if (((String) host).indexOf("*") != -1)
-				throw new IOException("Wildcard not supported for update:" + host);
-
-			long hostHash = Utils.getLongStringHash((String) ((String) host).toLowerCase());
-			okCache.remove(hostHash);
-			filterListCache.remove(hostHash);
-
-			return blockedHostsHashes.add(hostHash);
-		} finally {
-			unLock(1);
-		}
-	}
 
 	@Override
 	public boolean add(Object host) {
