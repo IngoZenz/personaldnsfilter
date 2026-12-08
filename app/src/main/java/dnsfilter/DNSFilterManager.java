@@ -87,6 +87,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 	private static PatternSequence customIPMappings = null;
 	private boolean serverStopped = true;
 	private boolean reloading_filter = false;
+	private boolean downLoadError = false;
 	private AutoFilterUpdater autoFilterUpdater;
 
 	private static RemoteAccessServer remoteAccessManager ;
@@ -192,7 +193,13 @@ public class DNSFilterManager extends ConfigurationAccess  {
 							if (updateFilter()) { // otherwise it was aborted
 								validIndex = false;
 								reloadFilter(false);
-								Logger.getLogger().logLine("Reloading hosts filter ... completed!");
+								String msg = "Updating filter completed!";
+								if (downLoadError) {
+									msg = "!!! UPDATING FILTER COMPLETED WITH ERRORS !!!";
+									Logger.getLogger().logLine(msg);
+									Logger.getLogger().message(msg);
+									downLoadError = false;
+								} else Logger.getLogger().logLine("Reloading hosts filter ... completed!");
 							}
 							waitTime = filterReloadIntervalDays * 24 * 60 * 60 * 1000;
 							nextReload = System.currentTimeMillis() + waitTime;
@@ -201,6 +208,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 						} catch (Exception e) {
 							//Logger.getLogger().logException(e);
 							Logger.getLogger().logLine("Cannot update hosts filter file!");
+							Logger.getLogger().message("Updating hosts failed!");
 							Logger.getLogger().logLine(e.toString());
 							if (retry < 10) {
 								if (retry < 5)
@@ -718,6 +726,8 @@ public class DNSFilterManager extends ConfigurationAccess  {
 
 				int urlCnt = urlTokens.countTokens();
 				int count = 0;
+				boolean successfullRead = false;
+
 				for (int i = 0; i < urlCnt; i++) {
 					String urlStr = urlTokens.nextToken().trim();
 					int skippedWildcard = 0;
@@ -767,10 +777,11 @@ public class DNSFilterManager extends ConfigurationAccess  {
 
 									if (hostEntry != null && !hostEntry.equals("localhost")) {
 										String host = hostEntry;
+										successfullRead = true;
 										if (r[0] == 1) { //wildcard included
 											if (host.startsWith("*.") & host.lastIndexOf("*") == 0) {//wildcard, support only *.<host> entries
 												host = host.substring(2);
-												out.write((host + "\n").getBytes());
+												out.write((host + "\n").getBytes());												successfullRead = true;
 												count++;
 											} else skippedWildcard++;
 										}
@@ -798,11 +809,14 @@ public class DNSFilterManager extends ConfigurationAccess  {
 								Logger.getLogger().logLine("WARNING! - " + skippedWildcard + " skipped entrie(s) for " + urlStr + "! Wildcards are only supported in additionalHosts.txt!");
 						}
 					} catch (IOException eio) {
-						String msg = "ERROR loading filter: " + urlStr;
-						Logger.getLogger().message(msg);
+						String msg = "!!!ERROR loading filter: " + urlStr+", "+eio.toString();
 						Logger.getLogger().logLine(msg);
-						out.close();
-						throw eio;
+						downLoadError = true;
+						if (i == urlCnt-1 &&!successfullRead) {
+							out.close();
+							downLoadError = false; //general Error like no Internet
+							throw eio;
+						}
 					}
 
 				}
@@ -812,8 +826,6 @@ public class DNSFilterManager extends ConfigurationAccess  {
 				// update last loaded URL after successfull update
 				updateIndexReloadInfoConfFile(filterReloadURL);
 				reloadUrlChanged = false;
-				Logger.getLogger().logLine("Updating filter completed!");
-
 				out.flush();
 				out.close();
 
@@ -1246,13 +1258,11 @@ public class DNSFilterManager extends ConfigurationAccess  {
 
 		try {
 
-			boolean indexingAborted = false;
-
 			if (updatingFilter) {
-				abortFilterUpdate();
-				indexingAborted = true;
+				Logger.getLogger().message("Wait until filter update completed!");
+				Logger.getLogger().logLine("Cannot update filter while filter update is running!");
+				return;
 			}
-
 
 			synchronized (INSTANCE) {
 
@@ -1323,12 +1333,6 @@ public class DNSFilterManager extends ConfigurationAccess  {
 				additionalHostsNew.renameTo(additionalHosts);
 
 				Logger.getLogger().message("Updated " + entriestoChange.size() + " host(s)!");
-
-				if (indexingAborted) {
-					//retrigger aborted updatingFilter
-					new Thread(new AsyncIndexBuilder()).start();
-				}
-
 			}
 		} catch (IOException e) {
 			throw new ConfigurationAccessException(e.getMessage(), e);
