@@ -831,8 +831,23 @@ public class DNSFilterManager extends ConfigurationAccess  {
 
 				File ffile = new File(getPath() + filterhostfile);
 
-				if (!ffile.exists() || ffile.delete()) {
+				File recoverFilterFile = new File(getPath() + filterhostfile+".recover");
 
+				if (!recoverFilterFile.exists() && downLoadError) {
+					// The download did not complete for all host filters, so keep the last successfully
+					// downloaded filters as recovery which will also be added in to the index in order
+					// to ensure no filter gets lost
+					if (ffile.exists() && !ffile.renameTo(recoverFilterFile))
+						Logger.getLogger().logLine("Renaming filter file to filter recovery file failed!");
+				}
+
+				if (!downLoadError) {
+					//download completely successfull, eventually existing filter recovery file needs to be deleted
+					if (recoverFilterFile.exists() && !recoverFilterFile.delete())
+						Logger.getLogger().logLine("Delete of recovery filter file failed!");
+				}
+
+				if (!ffile.exists() || ffile.delete()) {
 					new File(getPath() + filterhostfile + ".tmp").renameTo(new File(getPath() + filterhostfile));
 					writeDownloadInfoFile(count, new File(getPath() + filterhostfile).lastModified());
 				} else
@@ -1117,6 +1132,35 @@ public class DNSFilterManager extends ConfigurationAccess  {
 					}
 				}
 
+				// recovery of previous filter needed?
+				File recoverFilterFile = new File(getPath()+filterhostfile+".recover");
+				if (recoverFilterFile.exists()) {
+					// The filter download had errors, previous filters are kept in a recovery file.
+					// Add the entries to index so that no filters get lost
+					fin = new BufferedReader(new InputStreamReader(new FileInputStream(recoverFilterFile)));
+					Logger.getLogger().logLine("Indexing also previous recovery filter file due to download Error!");
+
+					while (!aborted && (entry = fin.readLine()) != null) {
+						String[] hostEntry;
+							hostEntry = parseHosts(entry);
+						if (hostEntry != null && !hostEntry[1].equals("localhost")) {
+							if (!hostFilterSet.add(hostEntry[1]))
+								;//Logger.getLogger().logLine("Duplicate detected ==>" + entry);
+							else {
+								uniqueEntries++;}
+							processed++;
+							if (processed % 10000 == 0) {
+								Logger.getLogger().message("Building index for " + processed + "/" + size + " entries completed!");
+							}
+						}
+					}
+					Logger.getLogger().message("Building index for " + processed + "/" + size + " entries completed!");
+					fin.close();
+					if (aborted) {
+						Logger.getLogger().logLine("Indexing aborted!");
+						return;
+					}
+				}
 				boolean lock = hostFilter != null;
 				try {
 					if (lock)
@@ -1142,6 +1186,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 					if (lock)
 						hostFilter.unLock(1); //Update done! Release exclusive lock so readers are welcome!
 				}
+
 				setIndexOutdated(false);
 				validIndex = true;
 				Logger.getLogger().logLine("Processing new filter file completed!");
