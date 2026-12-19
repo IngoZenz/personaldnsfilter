@@ -1143,7 +1143,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 					// The filter download had errors, previous filters are kept in a recovery file.
 					// Add the entries to index so that no filters get lost
 					fin = new BufferedReader(new InputStreamReader(new FileInputStream(recoverFilterFile)));
-					Logger.getLogger().logLine("Indexing also previous recovery filter file due to download Error!");
+					Logger.getLogger().logLine("Indexing also recovery filter file due to download Error!");
 
 					while (!aborted && (entry = fin.readLine()) != null) {
 						String[] hostEntry;
