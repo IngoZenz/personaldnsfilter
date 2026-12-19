@@ -66,7 +66,7 @@ import util.conpool.TLSSocketFactory;
 
 public class DNSFilterManager extends ConfigurationAccess  {
 
-	public static final String VERSION = "1506105";
+	public static final String VERSION = "1506105-dev";
 	private static DNSFilterManager INSTANCE = new DNSFilterManager();	
 	static public boolean debug;
 	private static String filterReloadURL;
@@ -994,6 +994,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 
 				Logger.getLogger().logLine("Reading filter file and building index...!");
 				File filterfile = new File(getPath() + filterhostfile);
+				File recoverFilterFile = new File(getPath()+filterhostfile+".recover");
 				File indexFile = new File(getPath() + filterhostfile + ".idx");
 				BufferedReader fin = new BufferedReader(new InputStreamReader(new FileInputStream(filterfile)));
 
@@ -1034,6 +1035,11 @@ public class DNSFilterManager extends ConfigurationAccess  {
 				else //known ff entry count plus the estimated entries from add hosts.
 					estimatedIdxCount= estimatedIdxCount;
 
+				if (recoverFilterFile.exists())
+					//there is also a recovery filter file from last fully successfull download.
+					//It will also be added to the index in order not to loose entries.
+					//We need to keep it into account for the index size
+					estimatedIdxCount = estimatedIdxCount + (int) ((recoverFilterFile.length() ) / 100);
 
 				BlockedHosts hostFilterSet = new BlockedHosts(estimatedIdxCount, okCacheSize, filterListCacheSize);
 
@@ -1133,7 +1139,6 @@ public class DNSFilterManager extends ConfigurationAccess  {
 				}
 
 				// recovery of previous filter needed?
-				File recoverFilterFile = new File(getPath()+filterhostfile+".recover");
 				if (recoverFilterFile.exists()) {
 					// The filter download had errors, previous filters are kept in a recovery file.
 					// Add the entries to index so that no filters get lost
@@ -1144,10 +1149,12 @@ public class DNSFilterManager extends ConfigurationAccess  {
 						String[] hostEntry;
 							hostEntry = parseHosts(entry);
 						if (hostEntry != null && !hostEntry[1].equals("localhost")) {
+							size++;
 							if (!hostFilterSet.add(hostEntry[1]))
 								;//Logger.getLogger().logLine("Duplicate detected ==>" + entry);
 							else {
-								uniqueEntries++;}
+								uniqueEntries++;
+							}
 							processed++;
 							if (processed % 10000 == 0) {
 								Logger.getLogger().message("Building index for " + processed + "/" + size + " entries completed!");
