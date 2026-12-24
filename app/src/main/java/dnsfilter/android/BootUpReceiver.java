@@ -28,6 +28,7 @@ import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.StrictMode;
+import android.os.UserManager;
 import android.app.job.JobScheduler;
 import android.app.job.JobInfo;
 
@@ -43,6 +44,13 @@ public class BootUpReceiver extends BroadcastReceiver {
 
 	@Override
 	public void onReceive(Context context, Intent intent) {
+
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+			UserManager um = (UserManager) context.getSystemService(Context.USER_SERVICE);
+			if (um != null && !um.isUserUnlocked()) {
+				return;
+			}
+		}
 
 		if (DNSFilterService.SERVICE != null){
 			Logger.getLogger().logLine("Service is already running! Exit start on boot execution!");
@@ -91,10 +99,8 @@ public class BootUpReceiver extends BroadcastReceiver {
 	}
 
 	public Properties getConfig() {
-
-		File propsFile = new File(ExecutionEnvironment.getEnvironment().getWorkDir()+"/dnsfilter.conf");
-
 		try {
+			File propsFile = new File(ExecutionEnvironment.getEnvironment().getWorkDir()+"/dnsfilter.conf");
 			InputStream in = new FileInputStream(propsFile);
 			Properties config = new Properties();
 			config.load(in);
