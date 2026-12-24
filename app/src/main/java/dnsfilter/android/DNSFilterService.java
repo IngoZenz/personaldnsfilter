@@ -713,12 +713,23 @@ public class DNSFilterService extends VpnService  {
 
 				startForeground();
 
-				if (startDNSFilter())
-					updateNotification();
+				new Thread(new Runnable() {
+					@Override
+					public void run() {
+						if (startDNSFilter()) {
+							updateNotification();
+						}
+					}
+				}, "DNSFilterService-Start").start();
 
 				return START_STICKY;
 			} else {
-				startDNSFilter();
+				new Thread(new Runnable() {
+					@Override
+					public void run() {
+						startDNSFilter();
+					}
+				}, "DNSFilterService-Start").start();
 				return START_STICKY;
 			}
 
@@ -783,7 +794,7 @@ public class DNSFilterService extends VpnService  {
 	}
 
 
-	private boolean startDNSFilter() {
+	private synchronized boolean startDNSFilter() {
 		if (is_running) {
 			Logger.getLogger().logLine("Ignoring duplicate start after update!");
 		}
