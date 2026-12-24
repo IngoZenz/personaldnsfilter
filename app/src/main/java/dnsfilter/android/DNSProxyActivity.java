@@ -112,6 +112,9 @@ public class DNSProxyActivity extends Activity
 
 
 	protected static boolean BOOT_START = false;
+	private static volatile boolean uiVisible = false;
+	private static final StringBuilder pendingLog = new StringBuilder();
+	private static final int PENDING_LOG_MAX = 10000;
 
 	protected Button startBtn;
 	protected Button stopBtn;
@@ -735,6 +738,26 @@ public class DNSProxyActivity extends Activity
 
 		if (popUpDialog != null && popUpDialog.isShowing())
 			closeInitialInfoPopUp();
+		XiaomiSetupDialog.dismissIfShowing();
+	}
+
+	@Override
+	public void onStart() {
+		super.onStart();
+		uiVisible = true;
+		String buffered;
+		synchronized (pendingLog) {
+			buffered = pendingLog.toString();
+			pendingLog.setLength(0);
+		}
+		if (buffered.length() > 0)
+			runOnUiThread(new MyUIThreadLogger(buffered));
+	}
+
+	@Override
+	public void onStop() {
+		uiVisible = false;
+		super.onStop();
 	}
 
 	@Override
@@ -742,6 +765,7 @@ public class DNSProxyActivity extends Activity
 		try {
 			super.onResume();
 			checkPasscode();
+			XiaomiSetupDialog.showOrRefreshIfNeeded(this);
 		} catch (Exception e){
 			e.printStackTrace();
 			Logger.getLogger().logLine("onResume() failed! "+e.toString());
@@ -1755,21 +1779,36 @@ public class DNSProxyActivity extends Activity
 			onBackupRestore(requestCode, resultCode, data);
 	}
 
+	private void postLog(String txt) {
+		if (uiVisible) {
+			runOnUiThread(new MyUIThreadLogger(txt));
+			return;
+		}
+		synchronized (pendingLog) {
+			pendingLog.append(txt);
+			int overflow = pendingLog.length() - PENDING_LOG_MAX;
+			if (overflow > 0) {
+				int cut = pendingLog.indexOf("\n", overflow);
+				pendingLog.delete(0, cut >= 0 ? cut + 1 : overflow);
+			}
+		}
+	}
+
 	@Override
 	public void logLine(String txt) {
-		runOnUiThread(new MyUIThreadLogger(txt + "\n"));
+		postLog(txt + "\n");
 	}
 
 	@Override
 	public void logException(Exception e) {
 		StringWriter str = new StringWriter();
 		e.printStackTrace(new PrintWriter(str));
-		runOnUiThread(new MyUIThreadLogger(str.toString() + "\n"));
+		postLog(str.toString() + "\n");
 	}
 
 	@Override
 	public void log(String txt) {
-		runOnUiThread(new MyUIThreadLogger(txt));
+		postLog(txt);
 	}
 
 
