@@ -152,7 +152,7 @@ public class DNSCommunicator {
 								}
 							}
 							try {
-								long result = dnsServer.testDNS(5);
+								long result = dnsServer.testDNS(2);
 
 								synchronized (monitor) {
 									//Logger.getLogger().logLine(dnsServer+": "+result+"ms");
