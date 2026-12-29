@@ -232,6 +232,9 @@ public class DNSResponsePatcher {
 	}
 
 
+	private static final int MAX_DOMAIN_NAME_LEN = 255;
+	private static final int MAX_POINTER_JUMPS = 128;
+
 	protected static String readDomainName(ByteBuffer buf, int offs) throws IOException {
 
 		byte[] substr = new byte[64];
@@ -240,15 +243,22 @@ public class DNSResponsePatcher {
 		String dot = "";
 		String result = "";
 		int ptrJumpPos = -1;
+		int ptrJumps = 0;
 
 		while (count != 0) {
 			count = buf.get();
 			if (count != 0) {
 				if ((count & 0xc0) == 0) {
+					// max. length of a domain name is 255 bytes (RFC 1035), limits memory usage for invalid messages
+					if (result.length() + dot.length() + count > MAX_DOMAIN_NAME_LEN)
+						throw new IOException("Invalid DNS message! Domain name too long!");
 					buf.get(substr, 0, count);
 					result = result + dot + new String(substr, 0, count);
 					dot = ".";
 				} else {// pointer
+					// invalid messages can contain pointer loops, which would never terminate
+					if (++ptrJumps > MAX_POINTER_JUMPS)
+						throw new IOException("Invalid DNS message! Too many compression pointers!");
 					buf.position(buf.position() - 1);
 					int pointer = offs + (buf.getShort() & 0x3fff);
 					if (ptrJumpPos == -1)
